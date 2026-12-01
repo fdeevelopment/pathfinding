@@ -1,0 +1,9 @@
+# Compiled Go binary
+backend/pathfinding-server
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.tar.gz

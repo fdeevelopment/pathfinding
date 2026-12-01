@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pathfinding Benchmark &amp; Timelapse Visualizer</title>
+  <meta name="description" content="Experimenteller und mathematischer Vergleich moderner Wegefindungsalgorithmen auf dem realen Straßennetz von Leer (Ostfriesland) und 2D-Gittern.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='1.5' y='1.5' width='21' height='21' rx='4' fill='%23f5d033' stroke='%23141414' stroke-width='2'/><path d='M7 17L12 7L17 17M9.2 13.5H14.8' fill='none' stroke='%23141414' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+
+  <!-- KaTeX CSS -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" crossorigin="anonymous">
+
+  <!-- Lucide Icons -->
+  <script data-cfasync="false" src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- App CSS -->
+  <link rel="stylesheet" href="style.css?v=3.0.0">
+</head>
+<body>
+  <div id="app" class="app-layout">
+
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-title">Pathfinding Suite</span>
+          <span class="brand-divider" aria-hidden="true">/</span>
+          <span class="brand-subtitle">Leer (OSM) &amp; 2D Grid</span>
+        </div>
+
+        <nav class="mode-switch-group" role="tablist" aria-label="Ansichtsmodus">
+          <button id="mode-road-btn" class="mode-btn active" role="tab" aria-selected="true">
+            Straßennetz (OSM)
+          </button>
+          <button id="mode-grid-btn" class="mode-btn" role="tab" aria-selected="false">
+            2D-Gitter
+          </button>
+        </nav>
+      </div>
+
+      <div class="topbar-center">
+        <div id="system-status-badge" class="status-pill status-loading">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="system-status-text">Initialisiere Backend...</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-open-benchmark" class="btn btn-secondary" title="Wissenschaftliches Benchmarking-Dashboard öffnen">
+          <span>Benchmark</span>
+        </button>
+        <button id="btn-open-math" class="btn btn-secondary" title="Mathematische Grundlagen &amp; Formeln">
+          <span>Formeln</span>
+        </button>
+        <a href="https://github.com/fdeevelopment" target="_blank" rel="noopener noreferrer" class="btn btn-icon btn-icon-accent" title="Projekt Quellcode" aria-label="Projekt Quellcode">
+          <i data-lucide="code-2"></i>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+
+      <!-- Side Control Panel -->
+      <aside class="sidebar-panel">
+
+        <!-- Scenarios & Presets -->
+        <div class="panel-card" id="road-presets-card">
+          <div class="card-header">
+            <span class="card-title">Szenario</span>
+          </div>
+          <div class="preset-buttons">
+            <button class="preset-btn" data-start-lat="53.2560" data-start-lon="7.4920" data-target-lat="53.2309" data-target-lon="7.4595">
+              <span>Autobahn A28 → Leer Hbf</span>
+              <small>Schnellstraße &amp; Innenstadt</small>
+            </button>
+            <button class="preset-btn" data-start-lat="53.2205" data-start-lon="7.4350" data-target-lat="53.2450" data-target-lon="7.4850">
+              <span>Hafen Leer → Gewerbegebiet Ost</span>
+              <small>Stadtquerung mit Brücken</small>
+            </button>
+            <button class="preset-btn" data-start-lat="53.2100" data-start-lon="7.4600" data-target-lat="53.2750" data-target-lon="7.4500">
+              <span>Nord-Süd Durchquerung</span>
+              <small>Maximale Netzausbreitung</small>
+            </button>
+          </div>
+        </div>
+
+        <!-- Grid Tools (Only in Grid Mode) -->
+        <div class="panel-card" id="grid-tools-card" style="display: none;">
+          <div class="card-header">
+            <span class="card-title">Gitter-Werkzeuge</span>
+          </div>
+          <div class="grid-tool-buttons">
+            <button id="tool-start-btn" class="tool-btn tool-btn-start" title="Startpunkt auf dem Gitter setzen">
+              Start (A)
+            </button>
+            <button id="tool-target-btn" class="tool-btn tool-btn-target" title="Zielpunkt auf dem Gitter setzen">
+              Ziel (B)
+            </button>
+            <button id="tool-wall-btn" class="tool-btn active" title="Wände / Hindernisse zeichnen">
+              Wand
+            </button>
+            <button id="tool-eraser-btn" class="tool-btn" title="Hindernisse löschen">
+              Radierer
+            </button>
+            <button id="tool-maze-btn" class="tool-btn" title="Zufälliges Labyrinth generieren">
+              Labyrinth
+            </button>
+            <button id="tool-clear-btn" class="tool-btn" title="Alle Wände entfernen">
+              Leeren
+            </button>
+          </div>
+          <div class="grid-presets-group">
+            <button id="preset-grid-bottleneck" class="preset-pill-btn">Engpass</button>
+            <button id="preset-grid-slalom" class="preset-pill-btn">Slalom</button>
+            <button id="preset-grid-spiral" class="preset-pill-btn">Spirale</button>
+          </div>
+        </div>
+
+        <!-- Coordinates & Routing Options -->
+        <div class="panel-card">
+          <div class="card-header">
+            <span class="card-title">Routen-Parameter</span>
+          </div>
+
+          <!-- Road Coordinates Display -->
+          <div id="road-coords-box" class="coords-box">
+            <div class="coord-item">
+              <span class="coord-tag tag-start">A</span>
+              <div class="coord-vals">
+                <span id="start-coord-text">53.2309, 7.4595</span>
+                <small id="start-snapped-text">Leer Bahnhof</small>
+              </div>
+            </div>
+            <div class="coord-item">
+              <span class="coord-tag tag-target">B</span>
+              <div class="coord-vals">
+                <span id="target-coord-text">53.2560, 7.4920</span>
+                <small id="target-snapped-text">Autobahnkreuz A28</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- Routing Metric Option -->
+          <div class="form-group" id="routing-metric-group">
+            <label class="form-label">Optimierungs-Metrik</label>
+            <div class="segmented-control">
+              <button id="metric-time-btn" class="segment-btn active" data-metric="time">
+                Fahrzeit
+              </button>
+              <button id="metric-distance-btn" class="segment-btn" data-metric="distance">
+                Distanz
+              </button>
+            </div>
+          </div>
+
+          <!-- Weighted A* Slider -->
+          <div class="form-group">
+            <div class="label-with-val">
+              <label class="form-label" for="weight-slider">Weighted A* Faktor (w)</label>
+              <span id="weight-val-display" class="val-badge">2.5×</span>
+            </div>
+            <input type="range" id="weight-slider" min="1.0" max="5.0" step="0.1" value="2.5" class="custom-range">
+            <small class="form-help">Höheres w verengt den Suchstrahl (Bounded Suboptimal).</small>
+          </div>
+
+          <!-- Timelapse Checkbox -->
+          <div class="form-group form-checkbox">
+            <label class="checkbox-container" for="timelapse-checkbox">
+              <input type="checkbox" id="timelapse-checkbox" checked>
+              <span class="checkbox-label">Suchwellen-Timelapse aufzeichnen</span>
+            </label>
+          </div>
+
+          <!-- Primary CTA Button -->
+          <button id="btn-calculate-route" class="btn btn-primary btn-block">
+            <span id="calculate-btn-label">Route berechnen (Multi-Algo)</span>
+          </button>
+        </div>
+
+        <!-- Live Metrics Summary -->
+        <div id="summary-card" class="panel-card" style="display: none;">
+          <div class="card-header">
+            <span class="card-title">Aktuelle Route</span>
+            <span id="summary-algo-badge" class="badge-algo">Standard A*</span>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <span class="metric-label">Ausführungszeit</span>
+              <span id="metric-time-val" class="metric-value">-</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Speedup vs. Dijkstra</span>
+              <span id="metric-speedup-val" class="metric-value text-accent">-</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Distanz / Kosten</span>
+              <span id="metric-distance-val" class="metric-value">-</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Besuchte Knoten</span>
+              <span id="metric-nodes-val" class="metric-value">-</span>
+            </div>
+          </div>
+        </div>
+
+      </aside>
+
+      <!-- Central Viewport: Map or Grid Canvas -->
+      <section class="viewport-section">
+
+        <!-- Leaflet Map View -->
+        <div id="map-container" class="map-wrapper">
+          <div id="map"></div>
+
+          <!-- Map Style Layer Control -->
+          <div class="map-style-selector" role="group" aria-label="Kartenstil">
+            <button class="layer-pill active" data-layer="light">Hell</button>
+            <button class="layer-pill" data-layer="osm">OSM DE</button>
+            <button class="layer-pill" data-layer="dark">Dunkel</button>
+            <button class="layer-pill" data-layer="satellite">Satellit</button>
+          </div>
+
+          <!-- Instruction hint -->
+          <div class="map-hint">
+            <span>Pins ziehen oder klicken (Shift + Klick für Start), um A &amp; B neu zu setzen.</span>
+          </div>
+        </div>
+
+        <!-- 2D Grid Canvas View (Hidden by default) -->
+        <div id="grid-container" class="grid-wrapper" style="display: none;">
+          <canvas id="grid-canvas"></canvas>
+          <div class="grid-overlay-stats">
+            <span id="grid-dims-badge">44 × 24 Zellen</span>
+            <span id="grid-obstacles-badge">Hindernisse: 0</span>
+          </div>
+        </div>
+
+        <!-- Floating Timelapse Player Bar -->
+        <div id="timelapse-bar" class="timelapse-player-bar" style="display: none;">
+          <!-- Bidirectional Search Direction Legend -->
+          <div id="bidi-legend-bar" class="bidi-legend-bar" style="display: none;">
+            <span class="legend-chip chip-forward"><span class="chip-dot dot-forward"></span> Vorwärts (Start → Ziel)</span>
+            <span class="legend-chip chip-backward"><span class="chip-dot dot-backward"></span> Rückwärts (Ziel → Start)</span>
+            <span class="legend-chip chip-path"><span class="chip-dot dot-path"></span> Optimaler Pfad</span>
+          </div>
+
+          <div class="player-main-row">
+            <div class="player-controls">
+              <button id="btn-play-pause" class="btn-player-icon btn-player-primary" title="Wiedergabe starten/anhalten (Leertaste)" aria-label="Wiedergabe starten oder anhalten">
+                <i data-lucide="play" id="play-icon"></i>
+              </button>
+              <button id="btn-replay" class="btn-player-icon" title="Animation neu starten" aria-label="Animation neu starten">
+                <i data-lucide="rotate-ccw"></i>
+              </button>
+            </div>
+
+            <!-- Progress Scrubber -->
+            <div class="player-scrubber-area">
+              <div class="scrubber-labels">
+                <span id="timelapse-step-label">Schritt: 0 / 0</span>
+                <span id="timelapse-percent-label">0%</span>
+              </div>
+              <input type="range" id="timelapse-scrubber" min="0" max="100" value="0" class="scrubber-range" aria-label="Timelapse-Fortschritt">
+            </div>
+
+            <!-- Speed Multiplier Switcher -->
+            <div class="player-speed-selector">
+              <span class="speed-label">Speed</span>
+              <button class="speed-btn" data-speed="1">1×</button>
+              <button class="speed-btn active" data-speed="2">2×</button>
+              <button class="speed-btn" data-speed="5">5×</button>
+              <button class="speed-btn" data-speed="10">10×</button>
+              <button class="speed-btn" data-speed="50">Max</button>
+            </div>
+
+            <button id="btn-export-videos" class="btn btn-secondary btn-export-videos" title="Alle Algorithmen einzeln als Video exportieren">
+              <i data-lucide="video"></i>
+              <span>Videos exportieren</span>
+            </button>
+          </div>
+
+          <!-- Algorithm Switcher Tabs -->
+          <div class="player-algo-pills" id="player-algo-container">
+            <button class="algo-pill" data-algo="Dijkstra">Dijkstra</button>
+            <button class="algo-pill" data-algo="Bidirektionaler Dijkstra">Bidi Dijkstra</button>
+            <button class="algo-pill active" data-algo="Standard A*">Standard A*</button>
+            <button class="algo-pill" data-algo="Bidirektionaler A*">Bidi A*</button>
+            <button class="algo-pill" data-algo="Weighted A*">Weighted A*</button>
+            <button class="algo-pill algo-pill-ch" data-algo="Contraction Hierarchies (CH)">CH (800×)</button>
+          </div>
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- Modal 1: Scientific Benchmark Dashboard -->
+    <div id="benchmark-modal" class="modal-overlay" style="display: none;">
+      <div class="modal-card modal-xl">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <h2>Benchmarking-Dashboard</h2>
+          </div>
+          <button class="btn-close-modal" data-close="benchmark-modal" aria-label="Schließen">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-intro">
+            Vergleich der Wegefindungsalgorithmen unter identischen Start-/Zielbedingungen mit Warm-Up, Nanosekunden-Präzision und Garbage-Collector-Isolation.
+          </p>
+
+          <!-- Benchmark Charts -->
+          <div class="chart-container-row">
+            <div class="chart-box">
+              <h3>Ausführungszeit (Mikrosekunden, log-Skala)</h3>
+              <canvas id="chart-latency"></canvas>
+            </div>
+            <div class="chart-box">
+              <h3>Besuchte Knoten &amp; Relaxierte Kanten</h3>
+              <canvas id="chart-nodes"></canvas>
+            </div>
+          </div>
+
+          <!-- Detailed Table -->
+          <div class="table-wrapper">
+            <table class="benchmark-table">
+              <thead>
+                <tr>
+                  <th>Algorithmus</th>
+                  <th>Ausführungszeit</th>
+                  <th>Speedup-Faktor</th>
+                  <th>Besuchte Knoten</th>
+                  <th>Relaxierte Kanten</th>
+                  <th>Distanz / Fahrzeit</th>
+                  <th>Optimalität</th>
+                </tr>
+              </thead>
+              <tbody id="benchmark-table-body">
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-export-videos-modal" class="btn btn-secondary">
+            <i data-lucide="video"></i> Alle als Video exportieren
+          </button>
+          <button id="btn-export-csv" class="btn btn-secondary">
+            <i data-lucide="download"></i> CSV
+          </button>
+          <button id="btn-export-json" class="btn btn-secondary">
+            <i data-lucide="file-json"></i> JSON
+          </button>
+          <button class="btn btn-primary" data-close="benchmark-modal">Schließen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal 2: Mathematical Foundations -->
+    <div id="math-modal" class="modal-overlay" style="display: none;">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <h2>Mathematische Formalisierung &amp; Beweise</h2>
+          </div>
+          <button class="btn-close-modal" data-close="math-modal" aria-label="Schließen">&times;</button>
+        </div>
+        <div class="modal-body math-content">
+          <section class="math-section">
+            <h3>1. Dijkstra-Algorithmus (1959)</h3>
+            <p>Monoton wachsende Distanzmarkierungen auf einem gewichteten Graphen $G = (V, E, w)$ mit $w(e) \ge 0$:</p>
+            <div class="formula-box">$$d(v) = \min_{u \in N^-(v)} \big(d(u) + w(u, v)\big)$$</div>
+            <p><strong>Komplexität:</strong> $\mathcal{O}\big((|E| + |V|)\log|V|\big)$ mit binärem Heap. Garantiert Optimalität für alle nicht-negativen Kantengewichte.</p>
+          </section>
+
+          <section class="math-section">
+            <h3>2. Standard A* &amp; Zulässige Heuristik (1968)</h3>
+            <p>A* priorisiert Knoten nach geschätzten Gesamtkosten $f(v) = g(v) + h(v)$. Auf geografischen Straßennetzen wird die Großkreisdistanz (Haversine) verwendet:</p>
+            <div class="formula-box">$$h_{\text{dist}}(v, t) = 2R \arcsin\sqrt{\sin^2\left(\frac{\Delta\phi}{2}\right) + \cos\phi_v\cos\phi_t\sin^2\left(\frac{\Delta\lambda}{2}\right)}$$</div>
+            <p>Für die Fahrzeit-Metrik gilt $h_{\text{time}}(v, t) = h_{\text{dist}}(v, t) / v_{\max}$ mit $v_{\max} = 130\,\text{km/h} \approx 36{,}11\,\text{m/s}$, was Konsistenz ($h(u) \le w(u,v) + h(v)$) garantiert.</p>
+          </section>
+
+          <section class="math-section">
+            <h3>3. Weighted A* (Bounded Suboptimality)</h3>
+            <p>Gewichtung der Heuristik mit Faktor $w \ge 1$ zur drastischen Reduktion des Suchraums:</p>
+            <div class="formula-box">$$f_w(v) = g(v) + w \cdot h(v) \implies C_{\text{gefunden}} \le w \cdot C^*$$</div>
+          </section>
+
+          <section class="math-section">
+            <h3>4. Contraction Hierarchies (CH, 2008)</h3>
+            <p>Vorberechnung einer Knotenordnung $\pi: V \to \{1, \dots, |V|\}$ und Einfügen von <em>Shortcuts</em> $(u, w)$, wenn ein Knoten $v$ kontrahiert wird und $d(u, v) + d(v, w)$ der einzige kürzeste Pfad ist. Die Abfrage läuft bidirektional nur entlang aufwärtsgerichteter Kanten $\pi(u) &lt; \pi(v)$:</p>
+            <div class="formula-box">$$d^*(s, t) = \min_{v \in V} \big(d^\uparrow(s, v) + d^\downarrow(v, t)\big)$$</div>
+          </section>
+
+          <section class="math-section">
+            <h3>5. Jump Point Search (JPS, 2011)</h3>
+            <p>Auf gleichmäßigen 2D-Gittern überspringt JPS Zwischenschritte ohne Richtungswechsel (Symmetrie-Pruning):</p>
+            <div class="formula-box">$$\text{Prune}(x, p) \implies \text{Nur Nachbarn expandieren, die nicht über Vorgänger } p \text{ optimal erreichbar sind.}$$</div>
+          </section>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-primary" data-close="math-modal">Verstanden</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal 3: Video Export Progress -->
+    <div id="video-export-modal" class="modal-overlay" style="display: none;">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <div class="modal-title-group">
+            <h2>Algorithmen als Video exportieren</h2>
+          </div>
+          <button id="btn-close-video-export-x" class="btn-close-modal" aria-label="Schließen">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-intro">
+            Jeder Algorithmus wird nacheinander als eigenständiges HD-Timelapse-Video (1280×720) gerendert und einzeln heruntergeladen.
+          </p>
+          <div class="video-export-progress-box">
+            <div class="video-export-status-row">
+              <span id="video-export-status-text" role="status" aria-live="polite">Bereite Export vor...</span>
+              <span id="video-export-percent" class="video-export-percent">0%</span>
+            </div>
+            <progress id="video-export-progress" class="video-export-progress" max="100" value="0" aria-labelledby="video-export-status-text"></progress>
+          </div>
+          <ul id="video-export-list" class="video-export-list"></ul>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-cancel-video-export" class="btn btn-secondary">Abbrechen</button>
+          <button id="btn-close-video-export" class="btn btn-primary" style="display: none;">Schließen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Notification Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+  </div>
+
+  <!-- Leaflet JS -->
+  <script data-cfasync="false" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- KaTeX JS & Auto-Render -->
+  <script data-cfasync="false" src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script data-cfasync="false" src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+
+  <!-- Chart.js -->
+  <script data-cfasync="false" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- App Script -->
+  <script data-cfasync="false" src="app.js?v=3.0.0"></script>
+  <script data-cfasync="false" src="videoExport.js?v=3.0.0"></script>
+  <script>
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>

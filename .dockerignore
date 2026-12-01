@@ -1,0 +1,9 @@
+.git
+.github
+.idea
+frontend/
+docs/
+*.md
+run.sh
+backend/pathfinding-server
+backend/*.log

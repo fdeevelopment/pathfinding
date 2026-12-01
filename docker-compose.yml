@@ -1,0 +1,21 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pathfinding-backend:latest
+    container_name: pathfinding-backend
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    volumes:
+      - ./web:/app/web:ro
+    environment:
+      - PORT=8088
+      - OSM_PATH=data/leer_real_osm.json
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8088/api/status"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
