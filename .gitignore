@@ -4,6 +4,7 @@ backend/pathfinding-server
 # OS & editor artifacts
 .DS_Store
 Thumbs.db
+.~lock.*#
 *.log
 *.tmp
 *.tar.gz
